@@ -1,0 +1,48 @@
+{
+  "clean": [],
+  "crunch": [
+    {
+      "type": "distortion",
+      "drive": 4.0,
+      "tone": 4000.0,
+      "level": 0.6
+    }
+  ],
+  "lead": [
+    {
+      "type": "distortion",
+      "drive": 12.0,
+      "tone": 3000.0,
+      "level": 0.5
+    },
+    {
+      "type": "delay",
+      "time_ms": 380.0,
+      "feedback": 0.35,
+      "mix": 0.3
+    }
+  ],
+  "ambient": [
+    {
+      "type": "chorus",
+      "enabled": true,
+      "rate": 0.6,
+      "depth_ms": 3.0,
+      "mix": 0.5
+    },
+    {
+      "type": "delay",
+      "enabled": true,
+      "time_ms": 500.0,
+      "feedback": 0.5,
+      "mix": 0.4
+    },
+    {
+      "type": "reverb",
+      "enabled": true,
+      "room": 0.85,
+      "damp": 3500.0,
+      "mix": 0.4
+    }
+  ]
+}

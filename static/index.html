@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GuitarFX Pedal</title>
+<style>
+:root{--bg:#f3f1ec;--panel:#fff;--ink:#1d1d1b;--mute:#76736b;--line:#d9d5cb;--acc:#d2541e;--on:#2a9d5c;--lcd:#10240f;--lcdink:#8df08d}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--panel:#222220;--ink:#ecebe6;--mute:#9a978e;--line:#3a3935;--acc:#f07a46;--on:#4cc383}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;padding:16px}
+.pedal{max-width:560px;margin:0 auto;display:grid;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.lcd{background:var(--lcd);color:var(--lcdink);font-family:ui-monospace,Consolas,monospace;border-radius:8px;padding:12px 14px}
+.lcd .big{font-size:26px;letter-spacing:.04em}.lcd .sub{opacity:.85;margin-top:4px;min-height:1.4em}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+h3{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.slot{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px}
+.slot.off{opacity:.5}.slot .name{font-weight:600;cursor:pointer}
+.slot-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.mini{padding:2px 7px;font-size:12px}
+.chip{display:inline-block;margin:4px 6px 0 0;padding:3px 8px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-size:13px}
+.chip.sel{background:var(--acc);border-color:var(--acc);color:#fff}
+.knobs,.fsw{display:grid;grid-template-columns:1fr 1fr;gap:12px}.fsw{grid-template-columns:repeat(3,1fr)}
+.knobwrap{text-align:center}
+.knob{width:84px;height:84px;margin:6px auto;border-radius:50%;border:3px solid var(--line);position:relative;background:var(--panel);transition:transform .08s}
+.knob::after{content:"";position:absolute;left:50%;top:6px;width:4px;height:24px;margin-left:-2px;background:var(--acc);border-radius:2px}
+.fs{height:76px;border-radius:50%;width:76px;margin:0 auto;display:block;font-weight:700;font-size:12px}
+.fswrap{text-align:center}.led{width:12px;height:12px;border-radius:50%;margin:0 auto 6px;background:var(--line)}.led.on{background:var(--on);box-shadow:0 0 8px var(--on)}.led.red{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.mute{color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<div class="pedal">
+  <div class="lcd"><div class="big" id="pname">-</div><div class="sub" id="psub"></div></div>
+
+  <div class="card"><h3>Nguồn âm thanh WAV</h3>
+    <input type="file" id="wavfile" accept=".wav,audio/wav">
+    <button id="upload" onclick="uploadWav()">Nạp và phát lặp</button>
+    <div id="source" class="mute"></div><div id="uploadmsg" class="mute"></div>
+    <div class="mute">WAV mono/stereo · tối đa 32 MiB / 180 giây. Âm thanh phát ở Pi.</div>
+  </div>
+  <div class="card"><h3>Footswitch (GPIO giả lập)</h3>
+    <div class="fsw">
+      <div class="fswrap"><div class="led"></div><button class="fs" onclick="call('preset_prev')">PREV</button></div>
+      <div class="fswrap"><div class="led"></div><button class="fs" onclick="call('preset_next')">NEXT</button></div>
+      <div class="fswrap"><div class="led" id="bpled"></div><button class="fs" onclick="call('bypass_toggle')">BYPASS</button></div>
+    </div></div>
+
+  <div class="card"><h3>Rotary encoder (giả lập)</h3>
+    <div class="knobs">
+      <div class="knobwrap"><div class="knob" id="k1" title="Lăn chuột để xoay"></div>
+        <div class="row" style="justify-content:center"><button onclick="rot(1,-1)">⟲</button><button onclick="call('encoder_press',{id:1})">Nhấn</button><button onclick="rot(1,1)">⟳</button></div>
+        <div class="mute">ENC 1: chỉnh tham số · nhấn = tham số kế</div></div>
+      <div class="knobwrap"><div class="knob" id="k2" title="Lăn chuột để xoay"></div>
+        <div class="row" style="justify-content:center"><button onclick="rot(2,-1)">⟲</button><button onclick="call('encoder_press',{id:2})">Nhấn</button><button onclick="rot(2,1)">⟳</button></div>
+        <div class="mute" id="vol">ENC 2: âm lượng · nhấn = bật/tắt hiệu ứng</div></div>
+    </div></div>
+
+  <div class="card"><h3>Chuỗi hiệu ứng</h3><div id="slots"></div>
+    <div class="row" style="margin-top:8px"><select id="fxlist"></select>
+      <button onclick="addFx()">+ Thêm hiệu ứng</button></div></div>
+
+  <div class="card"><h3>Quản lý preset</h3>
+    <div class="row"><select id="plist" onchange="call('preset_select',{name:this.value})"></select>
+      <button onclick="call('preset_save')">Lưu</button>
+      <button onclick="ask('preset_save_as','Tên preset mới:')">Lưu thành…</button>
+      <button onclick="ask('preset_rename','Tên mới:')">Đổi tên</button>
+      <button onclick="del()">Xóa</button></div></div>
+
+  <div class="card"><h3>Đo đạc</h3><div id="stats" class="mute">-</div><div id="log" class="mute"></div>
+    <div class="mute" style="margin-top:8px">Phím tắt: ←/→ = PREV/NEXT · B hoặc Space = BYPASS · ↑/↓ = ENC1 xoay · Enter = ENC1 nhấn · W/S = ENC2 xoay · E = ENC2 nhấn</div></div>
+</div>
+<script>
+let S=null, ang={1:0,2:0};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function call(ev,body={}){
+  const r=await fetch('/api/event/'+ev,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){alert((await r.json()).error)} setTimeout(refresh,60);
+}
+async function uploadWav(){
+  const file=document.getElementById('wavfile').files[0], msg=document.getElementById('uploadmsg'), button=document.getElementById('upload');
+  if(!file){msg.textContent='Hãy chọn file WAV.';return}
+  if(!file.name.toLowerCase().endsWith('.wav')||file.size>32*1024*1024){msg.textContent='Cần WAV tối đa 32 MiB.';return}
+  button.disabled=true;msg.textContent='Đang nạp và chuẩn bị âm thanh…';
+  try{
+    const r=await fetch('/api/audio/upload',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Filename':encodeURIComponent(file.name)},body:file});
+    const result=await r.json();if(!r.ok)throw new Error(result.error);
+    msg.textContent='Đã nhận file. Xem tên nguồn đang phát ở trên.';await refresh();
+  }catch(e){msg.textContent=e.message}finally{button.disabled=false}
+}
+function rot(id,d){ang[id]+=d*18;document.getElementById('k'+id).style.transform='rotate('+ang[id]+'deg)';call('encoder_rotate',{id:id,delta:d})}
+function ask(ev,msg){const n=prompt(msg);if(n)call(ev,{name:n})}
+function del(){if(confirm('Xóa preset "'+S.preset+'"?'))call('preset_delete')}
+function addFx(){const k=document.getElementById('fxlist').value;if(k)call('slot_add',{kind:k})}
+async function refresh(){try{S=await (await fetch('/api/state')).json();render()}catch(e){}}
+function render(){
+  const src=S.audio_source;
+  document.getElementById('source').textContent=src?src.name+' · '+src.seconds+' s · '+src.sample_rate+' Hz'+(src.pending?' · đang chờ áp dụng':''):'Chế độ input trực tiếp; chạy --file-mode để nạp WAV.';
+  document.getElementById('upload').hidden=!src;
+  document.getElementById('pname').textContent=S.preset+(S.bypass?'  [BYPASS]':'');
+  const sl=S.slots[S.sel.slot];
+  let sub='Chuỗi trống (clean)';
+  if(sl){const pn=Object.keys(sl.params)[S.sel.param]||'';sub=sl.type+(pn?' · '+pn+' = '+sl.params[pn].value:'')}
+  document.getElementById('psub').textContent=sub;
+  document.getElementById('bpled').className='led'+(S.bypass?' red':'');
+  document.getElementById('vol').textContent='ENC 2: âm lượng '+Math.round(S.volume*100)+'% · nhấn = bật/tắt hiệu ứng';
+  const sel=document.getElementById('plist');
+  if(document.activeElement!==sel){sel.innerHTML=S.presets.map(p=>'<option'+(p===S.preset?' selected':'')+'>'+esc(p)+'</option>').join('')}
+  const fxs=document.getElementById('fxlist');
+  if(!fxs.options.length&&S.effects){fxs.innerHTML=S.effects.map(e=>'<option value="'+esc(e)+'">'+esc(e)+'</option>').join('')}
+  document.getElementById('slots').innerHTML=S.slots.length?S.slots.map((s,i)=>{
+    const chips=Object.entries(s.params).map(([k,p],j)=>'<span class="chip'+(i===S.sel.slot&&j===S.sel.param?' sel':'')+'" onclick="call(\'select\',{slot:'+i+',param:'+j+'})">'+k+' '+p.value+'</span>').join('');
+    const acts='<span class="row" style="gap:4px">'+(i>0?'<button class="mini" title="Lên" onclick="call(\'slot_move\',{slot:'+i+',delta:-1})">↑</button>':'')+(i+1<S.slots.length?'<button class="mini" title="Xuống" onclick="call(\'slot_move\',{slot:'+i+',delta:1})">↓</button>':'')+'<button class="mini" title="Xóa" onclick="call(\'slot_remove\',{slot:'+i+'})">×</button></span>';
+    return '<div class="slot'+(s.enabled?'':' off')+'"><div class="slot-head"><span class="name" onclick="call(\'select\',{slot:'+i+',param:0})">'+(s.enabled?'● ':'○ ')+esc(s.type)+'</span>'+acts+'</div><div>'+chips+'</div></div>'}).join(''):'<div class="mute">Preset này không có hiệu ứng.</div>';
+  const t=S.stats||{};
+  document.getElementById('stats').textContent=t.mean_ms===undefined?'Chưa có dữ liệu audio (đang chạy không có luồng audio).':
+    'Ngân sách callback: '+t.load_pct.toFixed(1)+'% · callback trung bình '+t.mean_ms.toFixed(3)+' ms · lớn nhất '+t.max_ms.toFixed(3)+' ms · budget '+t.budget_ms.toFixed(2)+' ms · xrun '+t.xruns+
+    (t.latency&&t.latency.valid?' · độ trễ vào→ra '+t.latency.e2e_mean_ms.toFixed(2)+' ms (max '+t.latency.e2e_max_ms.toFixed(2)+' ms, mục tiêu < 10 ms: '+(t.latency.pass?'ĐẠT':'CHƯA')+')':'');
+  document.getElementById('log').textContent=S.gpio_mode+' · '+S.mock_events+' thao tác chân giả · Sự kiện: '+S.log.join(' | ');
+}
+['k1','k2'].forEach((id,i)=>document.getElementById(id).addEventListener('wheel',e=>{e.preventDefault();rot(i+1,e.deltaY<0?1:-1)},{passive:false}));
+document.addEventListener('keydown',e=>{
+  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+  const k=e.key.toLowerCase(),m={arrowleft:()=>call('preset_prev'),arrowright:()=>call('preset_next'),b:()=>call('bypass_toggle'),' ':()=>call('bypass_toggle'),
+    arrowup:()=>rot(1,1),arrowdown:()=>rot(1,-1),enter:()=>call('encoder_press',{id:1}),w:()=>rot(2,1),s:()=>rot(2,-1),e:()=>call('encoder_press',{id:2})};
+  if(m[k]){e.preventDefault();m[k]()}
+});
+refresh();setInterval(refresh,300);
+</script>
+</body>
+</html>
